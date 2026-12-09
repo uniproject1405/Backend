@@ -721,7 +721,63 @@ Default ordering:
 
 Pagination is enabled.
 
-### 5.3 Update Membership Request Status
+### 5.3 List Sent Requests
+
+**Endpoint:**
+
+```http
+GET /api/applications/requests/sent/
+```
+
+**Authentication:** Required.
+
+Returns membership requests submitted by the authenticated user. Users can only view their own sent requests; requests submitted by other users are never included.
+
+**Supported Query Parameters:**
+
+| Parameter | Description |
+|---|---|
+| `status` | Filter by request status |
+| `project` | Filter by project public UUID |
+| `search` | Search project title, project creator username, or request message |
+| `ordering` | Order by `created_at`, `status`, or `project__title` |
+
+Default ordering:
+
+```text
+-created_at
+```
+
+Pagination is enabled and uses the same response structure as the incoming requests endpoint.
+
+**Example Requests:**
+
+```http
+GET /api/applications/requests/sent/
+GET /api/applications/requests/sent/?status=pending
+GET /api/applications/requests/sent/?project=PROJECT_UUID
+GET /api/applications/requests/sent/?search=AI
+GET /api/applications/requests/sent/?ordering=-created_at
+```
+
+**Response:**
+
+The endpoint uses the existing `MembershipRequestSerializer` and returns:
+
+- `public_id`
+- `project`
+- `project_title`
+- `applicant_public_id`
+- `applicant_username`
+- `status`
+- `message`
+- `response_message`
+- `created_at`
+- `updated_at`
+
+The paginated response contains `count`, `next`, `previous`, and `results`.
+
+### 5.4 Update Membership Request Status
 
 **Endpoint:**
 
@@ -763,7 +819,7 @@ When a request is accepted:
 - A project membership is created.
 - If project capacity is reached, the project status changes to `closed`.
 
-### 5.4 Cancel Membership Request
+### 5.5 Cancel Membership Request
 
 **Endpoint:**
 
@@ -777,7 +833,7 @@ Users can cancel their own pending membership requests.
 
 Only pending requests can be cancelled.
 
-### 5.5 Membership Statistics
+### 5.6 Membership Statistics
 
 **Endpoint:**
 
@@ -1134,6 +1190,7 @@ Example:
 | Projects | DELETE | `/api/projects/{public_id}/members/{member_public_id}/` |
 | Applications | POST | `/api/applications/requests/` |
 | Applications | GET | `/api/applications/requests/incoming/` |
+| Applications | GET | `/api/applications/requests/sent/` |
 | Applications | GET | `/api/applications/requests/stats/` |
 | Applications | PATCH | `/api/applications/requests/{public_id}/` |
 | Applications | DELETE | `/api/applications/requests/{public_id}/cancel/` |
