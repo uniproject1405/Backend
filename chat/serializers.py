@@ -15,18 +15,17 @@ class ParticipantSerializer(serializers.ModelSerializer):
         fields = ['id', 'username', 'email', 'display_name', 'avatar_display']
 
     def get_display_name(self, obj):
-        if hasattr(obj, 'profile') and obj.profile.name:
-            return obj.profile.name
+        profile = getattr(obj, 'profile', None)
+        if profile and profile.name:
+            return profile.name
         first_last = f"{obj.first_name} {obj.last_name}".strip()
         return first_last or obj.username
 
     def get_avatar_display(self, obj):
-        if hasattr(obj, 'profile'):
-            if obj.profile.avatar:
-                request = self.context.get('request')
-                return request.build_absolute_uri(obj.profile.avatar.url) if request else obj.profile.avatar.url
-            if obj.profile.avatar_url:
-                return obj.profile.avatar_url
+        profile = getattr(obj, 'profile', None)
+        if profile and profile.avatar:
+            request = self.context.get('request')
+            return request.build_absolute_uri(profile.avatar.url) if request else profile.avatar.url
         if hasattr(obj, 'google_profile') and obj.google_profile.picture:
             return obj.google_profile.picture
         return None

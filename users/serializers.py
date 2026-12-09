@@ -183,7 +183,7 @@ class ProfileSerializer(serializers.ModelSerializer):
         max_length=150,
     )
 
-    skills = ProfileSkillsField(
+    skills = SkillNamesField(
         child=serializers.CharField(
             max_length=100,
             trim_whitespace=True,
@@ -199,6 +199,9 @@ class ProfileSerializer(serializers.ModelSerializer):
 
     def validate_username(self, value):
         value = value.strip()
+
+        if value.startswith('@'):
+            value = value[1:].strip()
 
         if not value:
             raise serializers.ValidationError(
@@ -250,6 +253,9 @@ class ProfileSerializer(serializers.ModelSerializer):
         result.update(value)
 
         for field, link in result.items():
+            if link is None:
+                link = ""
+
             if not isinstance(link, str):
                 raise serializers.ValidationError({
                     field: "This field must be a string."

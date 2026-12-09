@@ -17,7 +17,7 @@ from rest_framework.authtoken.models import Token
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
 
-from .models import GoogleProfile, Profile
+from .models import GoogleProfile
 
 User = get_user_model()
 
@@ -138,7 +138,6 @@ def get_or_create_google_user(profile_data):
     normalized_email = email.strip().lower()
     google_id = str(profile_data.get("sub") or profile_data.get("id") or "")
     picture = profile_data.get("picture") or ""
-    name = (profile_data.get("name") or profile_data.get("given_name") or "").strip()
 
     user = User.objects.filter(email__iexact=normalized_email).first()
     is_new = False
@@ -152,7 +151,7 @@ def get_or_create_google_user(profile_data):
                 defaults={"google_id": google_id, "picture": picture},
             )
     else:
-# Generate temporary unique random username
+        # Generate temporary unique random username
         username = _generate_random_unique_username()
         user = User.objects.create_user(
             username=username,
@@ -169,12 +168,6 @@ def get_or_create_google_user(profile_data):
                 picture=picture,
                 initial_username=username,
             )
-
-        # Initialize profile with name from Google if available
-        Profile.objects.get_or_create(
-            user=user,
-            defaults={"name": name},
-        )
     token, _ = Token.objects.get_or_create(user=user)
     return user, token, is_new
 
