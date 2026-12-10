@@ -6,6 +6,8 @@ from rest_framework import serializers
 
 from .models import Profile, ProfileSkill
 
+from django.templatetags.static import static
+
 User = get_user_model()
 
 class SkillNamesField(serializers.ListField):
@@ -137,7 +139,28 @@ class GoogleAuthSerializer(serializers.Serializer):
             )
         return attrs
 
+class DefaultAvatarField(serializers.ImageField):
 
+    def to_representation(self, value):
+        if not value:
+            request = self.context.get('request')
+
+            url = static('images/default-avatar.jpg')
+
+            if request:
+                return request.build_absolute_uri(url)
+
+            return url
+
+        return super().to_representation(value)
+
+
+class ProfileSkillsField(serializers.ListField):
+    def to_representation(self, data):
+        if hasattr(data, "values_list"):
+            data = data.values_list("name", flat=True)
+
+        return super().to_representation(data)
 
 class ProfileSerializer(serializers.ModelSerializer):
     public_id = serializers.UUIDField(read_only=True)
@@ -171,6 +194,11 @@ class ProfileSerializer(serializers.ModelSerializer):
         ),
         required=False,
         allow_empty=False,
+    )
+
+    avatar = DefaultAvatarField(
+        required=False,
+        allow_null=True
     )
 
     def validate_username(self, value):
