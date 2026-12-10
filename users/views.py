@@ -410,7 +410,7 @@ class PartnerExploreView(generics.ListAPIView):
         queryset = (
             Profile.objects
             .select_related('user')
-            .prefetch_related('skills')
+            .prefetch_related('skills', 'mentoring_skills')
             .filter(user__is_active=True)
         )
 
@@ -507,15 +507,19 @@ class MyProfileView(generics.RetrieveUpdateAPIView):
 class ProfileCompletionView(APIView):
     """
     Calculate profile completion based on required profile fields.
-    Google users must also customize their initial username.
     """
     permission_classes = [IsAuthenticated]
+
 
     def get(self, request):
         try:
             profile = request.user.profile
         except Profile.DoesNotExist:
             profile = None
+
+        has_username = bool(
+            request.user.username and request.user.username.strip()
+        )
 
         has_name = bool(
             profile and profile.name and profile.name.strip()
@@ -530,41 +534,22 @@ class ProfileCompletionView(APIView):
         )
 
         breakdown = {
+            "username": has_username,
             "name": has_name,
             "job_title": has_job_title,
             "skills": has_skills,
         }
 
-        google_profile = getattr(
-            request.user,
-            "google_profile",
-            None,
-        )
-
-        if google_profile:
-            initial_username = google_profile.initial_username
-
-            has_custom_username = bool(
-                request.user.username.strip()
-                and (
-                    not initial_username
-                    or request.user.username.strip().lower()
-                    != initial_username.strip().lower()
-                )
-                and not re.fullmatch(
-                    r"user_[0-9a-f]{8}",
-                    request.user.username.strip().lower(),
-                )
+        # Mentoring skills are required only when mentoring is enabled
+        if profile and profile.open_to_mentoring:
+            breakdown["mentoring_skills"] = (
+                profile.mentoring_skills.exists()
             )
-
-            breakdown["username"] = has_custom_username
 
         completed_count = sum(breakdown.values())
         total_count = len(breakdown)
 
-        score = round(
-            completed_count / total_count * 100
-        )
+        score = round(completed_count / total_count * 100)
 
         is_complete = is_profile_complete(profile)
 

@@ -63,6 +63,51 @@ class MembershipRequestListView(generics.ListAPIView):
         return queryset
 
 
+class MembershipRequestSentListView(generics.ListAPIView):
+    serializer_class = MembershipRequestSerializer
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = MembershipRequestPagination
+    filter_backends = [SearchFilter, OrderingFilter]
+
+    search_fields = [
+        'project__title',
+        'project__creator__username',
+        'message',
+    ]
+
+    ordering_fields = [
+        'created_at',
+        'status',
+        'project__title',
+    ]
+
+    ordering = ['-created_at']
+
+    def get_queryset(self):
+        queryset = MembershipRequest.objects.filter(
+            user=self.request.user
+        ).select_related(
+            'project',
+            'project__creator',
+            'user',
+            'user__profile',
+        )
+
+        req_status = self.request.query_params.get('status')
+
+        if req_status:
+            queryset = queryset.filter(status=req_status)
+
+        project_public_id = self.request.query_params.get('project')
+
+        if project_public_id:
+            queryset = queryset.filter(
+                project__public_id=project_public_id
+            )
+
+        return queryset
+
+
 class MembershipRequestStatusView(generics.UpdateAPIView):
     serializer_class = MembershipRequestStatusUpdateSerializer
     permission_classes = [permissions.IsAuthenticated]
