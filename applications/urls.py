@@ -1,4 +1,22 @@
 
 from django.urls import path
 
-urlpatterns = []
+from .views import (
+    MembershipRequestCreateView,
+    MembershipRequestListView,
+    MembershipRequestSentListView,
+    MembershipRequestStatusView,
+    MembershipRequestCancelView,
+    MembershipStatsView,
+)
+
+app_name = 'applications'
+
+urlpatterns = [
+    path('requests/', MembershipRequestCreateView.as_view(), name='membership-request-create'),
+    path('requests/incoming/', MembershipRequestListView.as_view(), name='membership-request-list'),
+    path('requests/sent/', MembershipRequestSentListView.as_view(), name='membership-request-sent-list'),
+    path('requests/stats/', MembershipStatsView.as_view(), name='request-stats'),
+    path('requests/<uuid:public_id>/', MembershipRequestStatusView.as_view(), name='membership-request-status'),
+    path('requests/<uuid:public_id>/cancel/', MembershipRequestCancelView.as_view(), name='membership-request-cancel'),
+]
