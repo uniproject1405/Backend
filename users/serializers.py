@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import Profile, ProfileSkill
+from .models import Profile, ProfileSkill, MentoringSkill
 
 from django.templatetags.static import static
 
@@ -50,7 +50,8 @@ class UserRegistrationSerializer(serializers.Serializer):
         required=True,
         allow_blank=False,
         trim_whitespace=True,
-        max_length=150
+        min_length=3,
+        max_length=21,
     )
     def validate_email(self, value):
         normalized_email = value.strip().lower()
@@ -63,26 +64,27 @@ class UserRegistrationSerializer(serializers.Serializer):
         return normalized_email
 
     def validate_username(self, value):
-        if value:
-            username = value.strip()
+        username = value.strip()
 
-            # Support usernames starting with @ like Instagram / Telegram
-            if username.startswith('@'):
-                username = username[1:].strip()
+        if username.startswith('@'):
+            username = username[1:].strip()
 
-            if not username:
-                raise serializers.ValidationError(
-                    "Username cannot be empty or just '@'."
-                )
+        if len(username) < 3:
+            raise serializers.ValidationError(
+                "Username must contain at least 3 characters."
+            )
 
-            if User.objects.filter(username__iexact=username).exists():
-                raise serializers.ValidationError(
-                    "A user with this username already exists."
-                )
+        if len(username) > 20:
+            raise serializers.ValidationError(
+                "Username cannot exceed 20 characters."
+            )
 
-            return username
+        if User.objects.filter(username__iexact=username).exists():
+            raise serializers.ValidationError(
+                "A user with this username already exists."
+            )
 
-        return value
+        return username
 
     def create(self, validated_data):
         email = validated_data['email']
@@ -151,13 +153,6 @@ class DefaultAvatarField(serializers.ImageField):
         return super().to_representation(value)
 
 
-class ProfileSkillsField(serializers.ListField):
-    def to_representation(self, data):
-        if hasattr(data, "values_list"):
-            data = data.values_list("name", flat=True)
-
-        return super().to_representation(data)
-
 class ProfileSerializer(serializers.ModelSerializer):
     public_id = serializers.UUIDField(read_only=True)
 
@@ -166,13 +161,15 @@ class ProfileSerializer(serializers.ModelSerializer):
         required=False,
         allow_blank=False,
         trim_whitespace=True,
-        max_length=150,
+        min_length=3,
+        max_length=21,
     )
 
     name = serializers.CharField(
         required=True,
         allow_blank=False,
         trim_whitespace=True,
+        min_length=2,
         max_length=100,
     )
 
@@ -180,7 +177,8 @@ class ProfileSerializer(serializers.ModelSerializer):
         required=True,
         allow_blank=False,
         trim_whitespace=True,
-        max_length=150,
+        min_length=2,
+        max_length=100,
     )
 
     skills = SkillNamesField(
@@ -190,6 +188,33 @@ class ProfileSerializer(serializers.ModelSerializer):
         ),
         required=False,
         allow_empty=False,
+    )
+
+    mentoring_skills = SkillNamesField(
+        child=serializers.CharField(
+            max_length=100,
+            trim_whitespace=True
+        ),
+        required=False,
+        max_length=20
+    )
+
+    add_mentoring_skills = serializers.ListField(
+        child=serializers.CharField(
+            max_length=100,
+            trim_whitespace=True
+        ),
+        required=False,
+        write_only=True
+    )
+
+    remove_mentoring_skills = serializers.ListField(
+        child=serializers.CharField(
+            max_length=100,
+            trim_whitespace=True
+        ),
+        required=False,
+        write_only=True
     )
 
     avatar = DefaultAvatarField(
@@ -203,9 +228,14 @@ class ProfileSerializer(serializers.ModelSerializer):
         if value.startswith('@'):
             value = value[1:].strip()
 
-        if not value:
+        if len(value) < 3:
             raise serializers.ValidationError(
-                "Username cannot be empty."
+                "Username must contain at least 3 characters."
+            )
+
+        if len(value) > 20:
+            raise serializers.ValidationError(
+                "Username cannot exceed 20 characters."
             )
 
         existing_users = User.objects.filter(
@@ -274,16 +304,15 @@ class ProfileSerializer(serializers.ModelSerializer):
 
         return result
 
+
     def validate(self, attrs):
+        # Validate profile skills
         skills = attrs.get('skills')
 
         if skills is None:
             if self.instance:
                 skills = list(
-                    self.instance.skills.values_list(
-                        'name',
-                        flat=True
-                    )
+                    self.instance.skills.values_list('name', flat=True)
                 )
             else:
                 skills = []
@@ -318,14 +347,97 @@ class ProfileSerializer(serializers.ModelSerializer):
 
             seen.add(normalized)
 
+        # Validate mentoring skills
+        mentoring_enabled = attrs.get(
+            'open_to_mentoring',
+            self.instance.open_to_mentoring if self.instance else False
+        )
+
+        if self.instance:
+            if 'mentoring_skills' in attrs:
+                raise serializers.ValidationError({
+                    "mentoring_skills": (
+                        "Use add_mentoring_skills and "
+                        "remove_mentoring_skills to edit mentoring skills."
+                    )
+                })
+
+            current_skills = list(
+                self.instance.mentoring_skills.values_list(
+                    'name',
+                    flat=True
+                )
+            )
+
+            add_skills = attrs.get('add_mentoring_skills', [])
+            remove_skills = attrs.get('remove_mentoring_skills', [])
+
+            add_normalized = [s.casefold() for s in add_skills]
+            remove_normalized = [s.casefold() for s in remove_skills]
+
+            if len(add_normalized) != len(set(add_normalized)):
+                raise serializers.ValidationError({
+                    "add_mentoring_skills": "Duplicate skills are not allowed."
+                })
+
+            if len(remove_normalized) != len(set(remove_normalized)):
+                raise serializers.ValidationError({
+                    "remove_mentoring_skills": "Duplicate skills are not allowed."
+                })
+
+            if set(add_normalized) & set(remove_normalized):
+                raise serializers.ValidationError({
+                    "mentoring_skills": (
+                        "A skill cannot be added and removed in the same request."
+                    )
+                })
+
+            final_skills = {
+                skill.casefold(): skill
+                for skill in current_skills
+            }
+
+            for skill in remove_skills:
+                final_skills.pop(skill.casefold(), None)
+
+            for skill in add_skills:
+                final_skills.setdefault(skill.casefold(), skill)
+
+        else:
+            if attrs.get('add_mentoring_skills') or attrs.get('remove_mentoring_skills'):
+                raise serializers.ValidationError({
+                    "mentoring_skills": (
+                        "Use mentoring_skills when creating a profile."
+                    )
+                })
+
+            initial_skills = attrs.get('mentoring_skills', [])
+            normalized = [s.casefold() for s in initial_skills]
+
+            if len(normalized) != len(set(normalized)):
+                raise serializers.ValidationError({
+                    "mentoring_skills": "Duplicate skills are not allowed."
+                })
+
+            final_skills = {
+                skill.casefold(): skill
+                for skill in initial_skills
+            }
+
+        if mentoring_enabled and not final_skills:
+            raise serializers.ValidationError({
+                "mentoring_skills": "At least one mentoring skill is required."
+            })
+
+        if len(final_skills) > 20:
+            raise serializers.ValidationError({
+                "mentoring_skills": "You can have up to 20 mentoring skills."
+            })
+
+        # Validate name
         name = attrs.get(
             'name',
             self.instance.name if self.instance else None
-        )
-
-        job_title = attrs.get(
-            'job_title',
-            self.instance.job_title if self.instance else None
         )
 
         if not name or not name.strip():
@@ -333,9 +445,20 @@ class ProfileSerializer(serializers.ModelSerializer):
                 "name": "Name is required."
             })
 
+        # Validate job title
+        job_title = attrs.get(
+            'job_title',
+            self.instance.job_title if self.instance else None
+        )
+
         if not job_title or not job_title.strip():
             raise serializers.ValidationError({
                 "job_title": "Job title is required."
+            })
+
+        if len(job_title.strip()) < 2:
+            raise serializers.ValidationError({
+                "job_title": "Job title must contain at least 2 characters."
             })
 
         return attrs
@@ -365,10 +488,43 @@ class ProfileSerializer(serializers.ModelSerializer):
 
         return result
 
+    def get_or_create_mentoring_skills(self, skill_names):
+        result = []
+
+        for name in skill_names:
+            name = name.strip()
+
+            skill = MentoringSkill.objects.filter(
+                name__iexact=name
+            ).first()
+
+            if skill is None:
+                try:
+                    with transaction.atomic():
+                        skill = MentoringSkill.objects.create(
+                            name=name
+                        )
+                except IntegrityError:
+                    skill = MentoringSkill.objects.get(
+                        name__iexact=name
+                    )
+
+            result.append(skill)
+
+        return result
+
+
     def create(self, validated_data):
         user_data = validated_data.pop('user', {})
         username = user_data.get('username')
+
         skill_names = validated_data.pop('skills', [])
+        mentoring_skill_names = validated_data.pop(
+            'mentoring_skills', []
+        )
+
+        validated_data.pop('add_mentoring_skills', None)
+        validated_data.pop('remove_mentoring_skills', None)
 
         with transaction.atomic():
             user = self.context['request'].user
@@ -385,10 +541,27 @@ class ProfileSerializer(serializers.ModelSerializer):
             skills = self.get_or_create_profile_skills(skill_names)
             profile.skills.set(skills)
 
+            mentoring_skills = self.get_or_create_mentoring_skills(
+                mentoring_skill_names
+            )
+            profile.mentoring_skills.set(mentoring_skills)
+
         return profile
 
     def update(self, instance, validated_data):
         skill_names = validated_data.pop('skills', None)
+
+        add_mentoring_skills = validated_data.pop(
+            'add_mentoring_skills', []
+        )
+
+        remove_mentoring_skills = validated_data.pop(
+            'remove_mentoring_skills', []
+        )
+
+        # Do not replace the entire mentoring skills list during update
+        validated_data.pop('mentoring_skills', None)
+
         user_data = validated_data.pop('user', {})
         username = user_data.get('username')
 
@@ -399,11 +572,29 @@ class ProfileSerializer(serializers.ModelSerializer):
 
             profile = super().update(instance, validated_data)
 
+            # Update profile skills if provided
             if skill_names is not None:
                 skills = self.get_or_create_profile_skills(skill_names)
                 profile.skills.set(skills)
 
+            # Remove selected mentoring skills
+            for skill_name in remove_mentoring_skills:
+                skill = MentoringSkill.objects.filter(
+                    name__iexact=skill_name
+                ).first()
+
+                if skill:
+                    profile.mentoring_skills.remove(skill)
+
+            # Add selected mentoring skills
+            if add_mentoring_skills:
+                mentoring_skills = self.get_or_create_mentoring_skills(
+                    add_mentoring_skills
+                )
+                profile.mentoring_skills.add(*mentoring_skills)
+
         return profile
+
 
     class Meta:
         model = Profile
@@ -417,7 +608,12 @@ class ProfileSerializer(serializers.ModelSerializer):
             'avatar',
             'contact_links',
             'open_to_collaboration',
+            'collaboration_description',
             'open_to_mentoring',
+            'mentoring_skills',
+            'add_mentoring_skills',
+            'remove_mentoring_skills',
+            'additional_information',
         ]
 
 class PublicPartnerSerializer(serializers.ModelSerializer):
@@ -427,6 +623,10 @@ class PublicPartnerSerializer(serializers.ModelSerializer):
     )
 
     skills = SkillNamesField(read_only=True)
+    mentoring_skills = SkillNamesField(
+        child=serializers.CharField(),
+        read_only=True
+    )
 
     class Meta:
         model = Profile
@@ -439,7 +639,10 @@ class PublicPartnerSerializer(serializers.ModelSerializer):
             'skills',
             'avatar',
             'open_to_collaboration',
+            'collaboration_description',
             'open_to_mentoring',
+            'mentoring_skills',
+            'additional_information',
         ]
 
 class PasswordResetRequestSerializer(serializers.Serializer):

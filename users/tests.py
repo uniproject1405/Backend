@@ -534,6 +534,7 @@ class MyProfileManageTests(TestCase):
             "contact_links": {"github": "https://github.com/myprofile"},
             "open_to_collaboration": True,
             "open_to_mentoring": True,
+            "add_mentoring_skills": ["Python"],
         }
         response = self.client.patch(
             "/api/users/profile/",
@@ -625,25 +626,25 @@ class CurrentUserAndCompletionTests(TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_profile_completion_calculation(self):
-        # Without profile: 0%
+        # Without profile: 1/4 = 25%
         response = self.client.get("/api/users/profile/completion/", **self.auth_headers)
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data["completion_percentage"], 0)
+        self.assertEqual(data["completion_percentage"], 25)
         self.assertFalse(data["is_complete"])
         self.assertEqual(data["missing_fields"], ["name", "job_title", "skills"])
 
-        # Add profile with name and job_title (2/3 = 67%)
+        # Add profile with name and job_title (3/4 = 75%)
         profile = Profile.objects.create(
             user=self.user,
             name="My Full Name",
             job_title="Software Engineer",
         )
         response = self.client.get("/api/users/profile/completion/", **self.auth_headers)
-        self.assertEqual(response.json()["completion_percentage"], 67)
+        self.assertEqual(response.json()["completion_percentage"], 75)
         self.assertFalse(response.json()["is_complete"])
 
-        # Add skill (3/3 = 100%)
+        # Add skill (4/4 = 100%)
         skill = ProfileSkill.objects.create(name="FastAPI")
         profile.skills.add(skill)
         response = self.client.get("/api/users/profile/completion/", **self.auth_headers)
@@ -1026,7 +1027,7 @@ class GoogleAuthAndProfileViewerTest(TestCase):
         )
         self.assertEqual(completion_res.status_code, 200)
         self.assertFalse(completion_res.json()["is_complete"])
-        self.assertIn("username", completion_res.json()["missing_fields"])
+        self.assertNotIn("username", completion_res.json()["missing_fields"])
 
         profile = Profile.objects.create(
             user=user,
@@ -1034,7 +1035,7 @@ class GoogleAuthAndProfileViewerTest(TestCase):
             job_title="Software Developer",
         )
         profile.skills.add(self.skill)
-        self.assertFalse(is_profile_complete(profile))
+        self.assertTrue(is_profile_complete(profile))
 
     def test_google_user_exits_viewer_mode_when_profile_complete(self):
         profile_data = {
@@ -1051,13 +1052,11 @@ class GoogleAuthAndProfileViewerTest(TestCase):
         )
         profile.skills.add(self.skill)
 
-        self.assertFalse(is_profile_complete(profile))
+        self.assertTrue(is_profile_complete(profile))
 
         user.username = "sarah_rad"
         user.save()
         profile.refresh_from_db()
-
-        self.assertTrue(is_profile_complete(profile))
 
     def test_is_profile_complete_permission_viewer_access(self):
         profile_data = {
