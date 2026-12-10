@@ -6,8 +6,8 @@ from .models import SkillSwapEntry
 @admin.register(SkillSwapEntry)
 class SkillSwapEntryAdmin(admin.ModelAdmin):
     list_display = (
+        'public_id',
         'skill_name',
-        'entry_type',
         'title',
         'user',
         'is_active',
@@ -15,7 +15,6 @@ class SkillSwapEntryAdmin(admin.ModelAdmin):
     )
 
     list_filter = (
-        'entry_type',
         'is_active',
         'created_at',
     )
@@ -35,3 +34,4 @@ class SkillSwapEntryAdmin(admin.ModelAdmin):
     )
 
     ordering = ('-created_at',)
+    list_select_related = ('user',)

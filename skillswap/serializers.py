@@ -1,37 +1,46 @@
 from rest_framework import serializers
-from .models import SkillSwapEntry
+
 from users.models import Profile
+from .models import SkillSwapEntry
 
 
 class SkillSwapEntrySerializer(serializers.ModelSerializer):
+
     class Meta:
         model = SkillSwapEntry
         fields = [
             'public_id',
             'skill_name',
-            'entry_type',
             'title',
             'description',
             'is_active',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['public_id', 'created_at', 'updated_at']
+        read_only_fields = [
+            'public_id',
+            'created_at',
+            'updated_at',
+        ]
 
     def validate_skill_name(self, value):
         value = value.strip()
+
         if not value:
             raise serializers.ValidationError(
                 "Skill name cannot be empty."
             )
+
         return value
 
     def validate_title(self, value):
         value = value.strip()
+
         if not value:
             raise serializers.ValidationError(
                 "Title cannot be empty."
             )
+
         return value
 
     def validate(self, attrs):
@@ -41,10 +50,7 @@ class SkillSwapEntrySerializer(serializers.ModelSerializer):
             'skill_name',
             getattr(self.instance, 'skill_name', '')
         )
-        entry_type = attrs.get(
-            'entry_type',
-            getattr(self.instance, 'entry_type', '')
-        )
+
         title = attrs.get(
             'title',
             getattr(self.instance, 'title', '')
@@ -53,12 +59,13 @@ class SkillSwapEntrySerializer(serializers.ModelSerializer):
         queryset = SkillSwapEntry.objects.filter(
             user=user,
             skill_name__iexact=skill_name,
-            entry_type=entry_type,
             title__iexact=title,
         )
 
         if self.instance:
-            queryset = queryset.exclude(pk=self.instance.pk)
+            queryset = queryset.exclude(
+                pk=self.instance.pk
+            )
 
         if queryset.exists():
             raise serializers.ValidationError(
@@ -67,61 +74,57 @@ class SkillSwapEntrySerializer(serializers.ModelSerializer):
 
         return attrs
 
-class PublicSkillSwapOfferSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = SkillSwapEntry
-        fields = [
-            'public_id',
-            'skill_name',
-            'title',
-            'description',
-        ]
 
-
-class SkillSwapPersonSerializer(serializers.ModelSerializer):
-    username = serializers.CharField(
-        source='user.username',
+class SkillSwapPersonSerializer(serializers.Serializer):
+    public_id = serializers.UUIDField(
+        allow_null=True,
         read_only=True
     )
 
-    skills = serializers.SerializerMethodField()
-    offers = serializers.SerializerMethodField()
+    username = serializers.CharField(read_only=True)
 
-    avatar = serializers.ImageField(read_only=True)
+    name = serializers.CharField(
+        allow_null=True,
+        read_only=True
+    )
 
-    class Meta:
-        model = Profile
-        fields = [
-            'public_id',
-            'username',
-            'name',
-            'bio',
-            'job_title',
-            'skills',
-            'avatar',
-            'open_to_mentoring',
-            'offers',
-        ]
+    bio = serializers.CharField(
+        allow_null=True,
+        read_only=True
+    )
 
-    def get_skills(self, obj):
-        return list(
-            obj.skills.values_list('name', flat=True)
-        )
+    job_title = serializers.CharField(
+        allow_null=True,
+        read_only=True
+    )
 
-    def get_offers(self, obj):
-        entries = getattr(
-            obj.user,
-            'active_skillswap_offers',
-            None
-        )
+    types = serializers.ListField(
+        child=serializers.ChoiceField(
+            choices=['mentor', 'seeker']
+        ),
+        read_only=True
+    )
 
-        if entries is None:
-            entries = obj.user.skillswap_entries.filter(
-                entry_type=SkillSwapEntry.EntryType.OFFER,
-                is_active=True
-            )
+    mentoring_skills = serializers.ListField(
+        child=serializers.CharField(),
+        read_only=True
+    )
 
-        return PublicSkillSwapOfferSerializer(
-            entries,
-            many=True
-        ).data
+    learning_needs = serializers.ListField(
+        child=serializers.DictField(),
+        read_only=True
+    )
+
+    avatar = serializers.CharField(
+        allow_null=True,
+        read_only=True
+    )
+
+    open_to_mentoring = serializers.BooleanField(
+        read_only=True
+    )
+
+    additional_information = serializers.CharField(
+        allow_null=True,
+        read_only=True
+    )
