@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'projects',
     'applications',
     'chat',
+    'skillswap',
 ]
 
 MIDDLEWARE = [
