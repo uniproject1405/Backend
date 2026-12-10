@@ -214,22 +214,46 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
+    # Empty values in .env fall back to the defaults instead of crashing.
     'ACCESS_TOKEN_LIFETIME': timedelta(
-        minutes=int(os.getenv('JWT_ACCESS_MINUTES', '15'))
+        minutes=int(os.getenv('JWT_ACCESS_MINUTES') or 15)
     ),
     'REFRESH_TOKEN_LIFETIME': timedelta(
-        days=int(os.getenv('JWT_REFRESH_DAYS', '14'))
+        days=int(os.getenv('JWT_REFRESH_DAYS') or 14)
     ),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
     'UPDATE_LAST_LOGIN': True,
     'ALGORITHM': 'HS256',
-    'SIGNING_KEY': os.getenv('JWT_SIGNING_KEY', SECRET_KEY),
+    # Never allow an empty JWT_SIGNING_KEY: fall back to SECRET_KEY instead.
+    'SIGNING_KEY': (os.getenv('JWT_SIGNING_KEY') or '').strip() or SECRET_KEY,
     'LEEWAY': 10,
     'AUTH_HEADER_TYPES': ('Bearer',),
     'USER_ID_FIELD': 'id',
     'USER_ID_CLAIM': 'user_id',
 }
+
+# Cache
+# Google OAuth exchange codes (see users/services.py) are stored here and must
+# be readable from every worker, so a shared cache is required in production
+# (for example CACHE_URL=redis://127.0.0.1:6379/0). Without it Django uses a
+# per-process in-memory cache, which only works with a single worker.
+CACHE_URL = os.getenv('CACHE_URL', '').strip()
+
+if CACHE_URL:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.redis.RedisCache',
+            'LOCATION': CACHE_URL,
+        }
+    }
+else:
+    CACHES = {
+        'default': {
+            'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+            'LOCATION': 'uniproject-default',
+        }
+    }
 
 # Google OAuth Configuration
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '').strip()

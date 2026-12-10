@@ -323,6 +323,10 @@ def consume_google_exchange_code(code):
     if user_id is None:
         return None
 
-    cache.delete(key)
+    # Claim the code: delete() returns False when another request already
+    # removed it, so only one caller can consume a given code.
+    if not cache.delete(key):
+        return None
+
     return User.objects.filter(pk=user_id, is_active=True).first()
 

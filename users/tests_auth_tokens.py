@@ -110,3 +110,42 @@ class AuthTokenTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_access_token_cannot_be_used_as_refresh_token(self):
+        access = self.login().data["access"]
+
+        response = self.client.post(
+            self.refresh_url,
+            {"refresh": access},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_refresh_ignores_stale_authorization_header(self):
+        data = self.login().data
+        # A client may still send an expired access token while refreshing.
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer expired-access-token")
+
+        response = self.client.post(
+            self.refresh_url,
+            {"refresh": data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_refresh_rejected_for_inactive_user(self):
+        data = self.login().data
+
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            self.refresh_url,
+            {"refresh": data["refresh"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_logout_requires_refresh_token(self):
+        response = self.client.post(self.logout_url, {}, format="json")
+        self.assertEqual(response.status_code, 400)

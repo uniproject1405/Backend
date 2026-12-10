@@ -276,7 +276,17 @@ POST /api/users/token/refresh/
 ```
 
 Refresh tokens are single-use (rotation). Reusing an old refresh token
-returns 401 and the user must log in again.
+returns 401 and the user must log in again. The endpoint ignores any
+`Authorization` header, so an expired access token does not block a refresh.
+
+Refresh tokens are tracked by the `token_blacklist` app, so `python manage.py
+migrate` must be run after deploying this feature. Expired blacklist rows can
+be pruned periodically with `python manage.py flushexpiredtokens`.
+
+**Note for deployment:** the Google code exchange endpoint stores its
+single-use codes in the cache. When running more than one worker, configure
+`CACHE_URL` (for example a Redis instance) so every worker reads the same
+cache; otherwise codes created by one worker are unknown to the others.
 
 ### 2.8 Google Code Exchange
 
