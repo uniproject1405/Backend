@@ -75,7 +75,11 @@ class ConversationListView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        qs = Conversation.objects.filter(participants=request.user).filter(participants=recipient)
+        qs = Conversation.objects.filter(
+            is_group=False,
+            participants=request.user,
+        ).filter(participants=recipient)
+
         if project:
             conversation = qs.filter(project=project).first()
         else:
