@@ -76,6 +76,21 @@ class ExploreProjectsView(generics.ListAPIView):
 
         queryset = queryset.filter(status=status)
 
+        raw_types = self.request.query_params.get('project_type')
+        if raw_types:
+            project_types = [value.strip() for value in raw_types.split(',')]
+            valid_types = {value for value, _ in Project.PROJECT_TYPE_CHOICES}
+            if any(value not in valid_types for value in project_types):
+                raise serializers.ValidationError({
+                    'project_type': 'Invalid project type.'
+                })
+
+            # Public stats already include uncategorized projects in "other".
+            # Keep the landing-page counts and filtered results consistent.
+            if Project.PROJECT_TYPE_OTHER in project_types:
+                project_types.append('')
+            queryset = queryset.filter(project_type__in=project_types)
+
         raw_skills = self.request.query_params.get('skill')
         if raw_skills:
             skill_names = [s.strip() for s in raw_skills.split(',') if s.strip()]
