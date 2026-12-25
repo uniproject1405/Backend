@@ -176,16 +176,18 @@ class ConversationListSerializer(serializers.ModelSerializer):
             return None
         inv = obj.invitations.filter(invitee=request.user, status='pending').first()
         if not inv:
-            return {
-                'id': inv.id,
-                'status': inv.status,
-                'inviter': (
-                    ParticipantSerializer(inv.inviter, context=self.context).data
-                    if inv.inviter
-                    else DELETED_USER_DATA
-                ),
-                'created_at': inv.created_at,
-            }
+            return None
+        return {
+            'id': inv.id,
+            'status': inv.status,
+            'inviter': (
+                ParticipantSerializer(inv.inviter, context=self.context).data
+                if inv.inviter
+                else DELETED_USER_DATA
+            ),
+            'created_at': inv.created_at,
+        }
+
 
     def get_is_blocked_by_me(self, obj):
         if obj.is_group:
