@@ -187,8 +187,11 @@ class SkillSwapPeopleListView(generics.GenericAPIView):
                     if profile else False
                 ),
                 'additional_information': (
-                    None
+                    profile.additional_information
+                    if profile and profile.open_to_mentoring and profile.additional_information
+                    else None
                 ),
+
             })
 
         page = self.paginate_queryset(people)
@@ -263,8 +266,11 @@ class SkillSwapPersonDetailView(generics.RetrieveAPIView):
                 else None
             ),
             'open_to_mentoring': profile.open_to_mentoring,
-            'additional_information': None,
-        }
+            'additional_information': (
+                profile.additional_information
+                if profile and profile.open_to_mentoring and profile.additional_information
+                else None
+            ),
 
         serializer = self.get_serializer(data)
         return Response(serializer.data)
