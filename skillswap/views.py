@@ -268,9 +268,10 @@ class SkillSwapPersonDetailView(generics.RetrieveAPIView):
             'open_to_mentoring': profile.open_to_mentoring,
             'additional_information': (
                 profile.additional_information
-                if profile and profile.open_to_mentoring and profile.additional_information
+                if profile.open_to_mentoring
                 else None
             ),
+        }
 
         serializer = self.get_serializer(data)
         return Response(serializer.data)
