@@ -73,6 +73,12 @@ class Profile(models.Model):
         blank=True
     )
 
+    skills_description = models.TextField(
+        max_length=1000,
+        blank=True,
+        default=''
+    )
+
     avatar = models.ImageField(
         upload_to="avatars/",
         blank=True,
