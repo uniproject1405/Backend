@@ -4,7 +4,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from users.models import MentoringSkill, Profile
+from users.models import MentoringSkill, Profile, ProfileSkill
 from .models import SkillSwapEntry
 
 
@@ -62,6 +62,12 @@ class SkillSwapAPITests(APITestCase):
 
         return profile
 
+    def complete_profile(self):
+        profile = self.create_profile(self.user)
+        skill, _ = ProfileSkill.objects.get_or_create(name='Python')
+        profile.skills.add(skill)
+        return profile
+
     # -------------------------
     # Authentication
     # -------------------------
@@ -96,6 +102,7 @@ class SkillSwapAPITests(APITestCase):
     # -------------------------
 
     def test_user_can_create_learning_need(self):
+        self.complete_profile()
         response = self.client.post(
             self.entries_url,
             {
@@ -119,6 +126,61 @@ class SkillSwapAPITests(APITestCase):
         )
 
         self.assertNotIn('entry_type', response.data)
+
+    def test_create_learning_need_requires_authentication(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.post(
+            self.entries_url, {'skill_name': 'Python', 'title': 'Need help'},
+            format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(SkillSwapEntry.objects.exists())
+
+    def test_create_learning_need_rejects_missing_profile(self):
+        response = self.client.post(
+            self.entries_url, {'skill_name': 'Python', 'title': 'Need help'},
+            format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(SkillSwapEntry.objects.filter(user=self.user).exists())
+
+    def test_create_learning_need_rejects_incomplete_profile(self):
+        self.create_profile(self.user)  # No profile skills.
+        response = self.client.post(
+            self.entries_url, {'skill_name': 'Python', 'title': 'Need help'},
+            format='json'
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(SkillSwapEntry.objects.filter(user=self.user).exists())
+
+    def test_create_learning_need_after_completing_profile(self):
+        profile = self.create_profile(self.user)
+        payload = {'skill_name': 'Python', 'title': 'Need help'}
+        self.assertEqual(
+            self.client.post(self.entries_url, payload, format='json').status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+        profile.skills.add(ProfileSkill.objects.create(name='Python'))
+        self.assertEqual(
+            self.client.post(self.entries_url, payload, format='json').status_code,
+            status.HTTP_201_CREATED
+        )
+        self.assertEqual(SkillSwapEntry.objects.filter(user=self.user).count(), 1)
+
+    def test_mentoring_enabled_requires_mentoring_skill(self):
+        profile = self.complete_profile()
+        profile.open_to_mentoring = True
+        profile.save()
+        payload = {'skill_name': 'Python', 'title': 'Need help'}
+        self.assertEqual(
+            self.client.post(self.entries_url, payload, format='json').status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+        profile.mentoring_skills.add(MentoringSkill.objects.create(name='Python'))
+        self.assertEqual(
+            self.client.post(self.entries_url, payload, format='json').status_code,
+            status.HTTP_201_CREATED
+        )
 
     def test_user_only_sees_own_entries(self):
         own_entry = self.create_entry(user=self.user)
@@ -144,6 +206,15 @@ class SkillSwapAPITests(APITestCase):
             returned_ids,
             [str(own_entry.public_id)]
         )
+
+    def test_incomplete_profile_can_manage_existing_learning_need(self):
+        entry = self.create_entry(user=self.user)
+        url = reverse('my-skillswap-entry-detail', kwargs={'public_id': entry.public_id})
+        response = self.client.patch(url, {'is_active': False}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data['is_active'])
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
 
     def test_user_cannot_access_another_users_entry(self):
         other_entry = self.create_entry(
@@ -186,6 +257,7 @@ class SkillSwapAPITests(APITestCase):
         )
 
     def test_duplicate_learning_need_is_rejected(self):
+        self.complete_profile()
         self.create_entry(
             skill_name='Python',
             title='Need Python help'

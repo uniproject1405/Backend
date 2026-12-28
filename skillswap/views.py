@@ -7,6 +7,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.pagination import PageNumberPagination
 
 from users.models import Profile
+from users.permissions import IsProfileComplete
 from .models import SkillSwapEntry
 from .serializers import (
     SkillSwapEntrySerializer,
@@ -17,7 +18,8 @@ User = get_user_model()
 
 class MySkillSwapEntryListCreateView(generics.ListCreateAPIView):
     serializer_class = SkillSwapEntrySerializer
-    permission_classes = [IsAuthenticated]
+    # The shared permission allows GET but checks profile completion for POST.
+    permission_classes = [IsAuthenticated, IsProfileComplete]
 
     def get_queryset(self):
         return SkillSwapEntry.objects.filter(
